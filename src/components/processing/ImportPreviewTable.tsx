@@ -15,16 +15,14 @@ const headers = [
   "Cliente",
 ];
 
-const cellClass = "border-b border-slate-800 px-3 py-3 text-slate-200";
-
 export function ImportPreviewTable({ rows }: { rows: ImportacaoRow[] }) {
   return (
-    <div className="max-h-[560px] overflow-auto rounded-lg border border-slate-800 bg-slate-950/90">
-      <table className="min-w-[1180px] border-collapse text-sm">
-        <thead className="sticky top-0 z-10 bg-slate-900 text-slate-300">
+    <div className="tabela-wrap tabela-wrap--rolagem">
+      <table className="tabela min-w-[1180px]">
+        <thead>
           <tr>
             {headers.map((header) => (
-              <th key={header} className="border-b border-slate-800 px-3 py-3 text-left font-semibold">
+              <th key={header}>
                 {header}
               </th>
             ))}
@@ -33,27 +31,27 @@ export function ImportPreviewTable({ rows }: { rows: ImportacaoRow[] }) {
         <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={headers.length} className="px-3 py-8 text-center text-slate-400">
+              <td colSpan={headers.length} className="vazio">
                 Nenhum registro válido encontrado.
               </td>
             </tr>
           ) : (
             rows.map((row, index) => (
-              <tr key={`${row.serviceDesk}-${index}`} className={index % 2 === 0 ? "bg-slate-950" : "bg-slate-900/70"}>
-                <td className={cellClass}>{row.testId}</td>
-                <td className="max-w-[320px] truncate border-b border-slate-800 px-3 py-3 font-mono text-xs text-slate-200" title={row.chaveNativaMarca}>
+              <tr key={`${row.serviceDesk}-${index}`}>
+                <td>{row.testId}</td>
+                <td className="mono max-w-[320px] truncate" title={row.chaveNativaMarca}>
                   {row.chaveNativaMarca}
                 </td>
-                <td className={cellClass}>{row.ciclo}</td>
-                <td className={cellClass}>{row.grupo}</td>
-                <td className={cellClass}>{row.tipoTeste}</td>
-                <td className={cellClass}>{row.serviceDesk}</td>
-                <td className={cellClass}>{row.planoDeTeste}</td>
-                <td className={cellClass}>{row.testePrincipal}</td>
-                <td className={cellClass}>{row.testeSecundario}</td>
-                <td className={cellClass}>{row.wellKnown}</td>
-                <td className={cellClass}>{row.slaTeste}</td>
-                <td className={cellClass}>{row.cliente}</td>
+                <td>{row.ciclo}</td>
+                <td>{row.grupo}</td>
+                <td>{row.tipoTeste}</td>
+                <td>{row.serviceDesk}</td>
+                <td>{row.planoDeTeste}</td>
+                <td>{row.testePrincipal}</td>
+                <td>{row.testeSecundario}</td>
+                <td>{row.wellKnown}</td>
+                <td>{row.slaTeste}</td>
+                <td>{row.cliente}</td>
               </tr>
             ))
           )}

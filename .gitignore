@@ -1,5 +1,7 @@
 node_modules
 dist
+offline
+*.tsbuildinfo
 .env
 .DS_Store
 npm-debug.log*

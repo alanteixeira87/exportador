@@ -1,3 +1,4 @@
+import { todayExcelSerial } from "../excel/excelDate";
 import type { ProcessingConfig } from "../types/processing";
 
 const STORAGE_KEY = "reexecucaoServiceDeskConfig";
@@ -11,7 +12,8 @@ export function loadConfig(): ProcessingConfig | null {
       ciclo: parsed.ciclo ?? "16",
       grupo: parsed.grupo ?? "Reteste",
       wellKnown: parsed.wellKnown ?? "Well-known1",
-      slaTeste: parsed.slaTeste ?? "46087",
+      // o SLA sempre começa em hoje, para uma data antiga salva não ser exportada sem querer
+      slaTeste: todayExcelSerial(),
       cliente: "1",
     };
   } catch {

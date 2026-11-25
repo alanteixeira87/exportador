@@ -40,22 +40,21 @@ npm run dev
 npm run build
 ```
 
-## Como publicar no GitHub Pages
-
-### Modo 1 — GitHub Actions
-
-O workflow em `.github/workflows/deploy.yml` publica automaticamente a pasta `dist` no GitHub Pages quando houver push na branch `main`.
-
-### Modo 2 — gh-pages
+## Usar sem instalar nada (arquivo único)
 
 ```bash
-npm run deploy
+npm run build:offline
 ```
 
-## Configurar `base` no Vite
+Gera `offline/importador-reexecucoes.html`. Abra com dois cliques ou envie para outra pessoa. Os dados continuam sendo processados só no navegador. Sem internet, a fonte Outfit é substituída pela fonte do sistema.
 
-O `vite.config.ts` já define o `base` para `"/reexecucao-service-desk-importer/"` em produção.
-Em desenvolvimento local, o `base` permanece `"/"`.
+Depois de alterar o código, gere o arquivo de novo.
+
+## Como publicar no GitHub Pages
+
+1. Envie o conteúdo desta pasta (onde está o `package.json`) para a raiz do repositório.
+2. No GitHub, em `Settings > Pages`, escolha `GitHub Actions` como origem.
+3. Cada push na branch `main` publica o site. O arquivo único também fica disponível em `<endereço do site>/importador-reexecucoes.html`.
 
 ## Como usar
 
@@ -87,6 +86,20 @@ A aba `Instruções` é ignorada.
 - O formato é normalizado usando `De-para Formato`.
 - A aba final `Importacao` contém as colunas exigidas e respectiva ordem.
 
+- Um `#` digitado junto do número do ticket é ignorado.
+- `Mobile-browser` é convertido para `App`.
+- Opção `Ignorar tipo de dispositivo ausente ou inválido` (desligada por padrão): aceita a linha se o número do ticket pai aparecer no título ou na descrição do filho; usa a forma de execução ou `App`.
+
+## De-para salvo pelo sistema
+
+Em `Correção manual`, informe o nome no sistema de um teste sem de-para, confira no pop-up e confirme. O de-para fica salvo no navegador e é aplicado nas próximas planilhas. A aba `De-para Teste` tem prioridade. Os salvos podem ser removidos na mesma tela.
+
+## Atualizar a Base principal
+
+Na tela `Atualizar base`, envie a base atual e o relatório de tickets originais. Os tickets são comparados por `#`: os novos são incluídos e os existentes atualizados (campo vazio não apaga o preenchido). O original não é alterado; baixe a cópia atualizada.
+
+Linhas com duas colunas a mais junto de `Sistema Operacional` (dados empurrados) são realinhadas, tanto na atualização quanto na leitura para as reexecuções.
+
 ## Validações
 
 - Abas obrigatórias são validadas.
@@ -99,6 +112,10 @@ O botão `Exportar Excel final` gera `importacao-reexecucoes-processada.xlsx` co
 
 - `Importacao`
 - `Inconsistencias`
+
+## Exportar CSV
+
+O botão `Exportar CSV` gera `importacao-reexecucoes-processada.csv` somente com os registros válidos (as colunas da aba `Importacao`): separado por `;`, UTF-8 com BOM e `SLA teste` no formato mês/dia/ano.
 
 ## Limitações do MVP
 

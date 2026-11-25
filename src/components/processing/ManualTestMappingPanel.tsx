@@ -9,6 +9,7 @@ export type ManualTestMappingValue = {
 
 type ManualTestMappingPanelProps = {
   tests: string[];
+  knownTests: Map<string, string>;
   values: Record<string, ManualTestMappingValue>;
   lookupTickets: Record<string, string>;
   lookupMessages: Record<string, string>;
@@ -20,6 +21,7 @@ type ManualTestMappingPanelProps = {
 
 export function ManualTestMappingPanel({
   tests,
+  knownTests,
   values,
   lookupTickets,
   lookupMessages,
@@ -39,58 +41,72 @@ export function ManualTestMappingPanel({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-lg border border-amber-500/20 bg-amber-500/10 p-4 text-amber-100 lg:flex-row lg:items-center lg:justify-between">
+      <div className="aviso aviso--alerta flex-col lg:flex-row lg:!items-center lg:justify-between">
         <div>
-          <p className="font-semibold">Correção manual de testes sem De/Para</p>
-          <p className="mt-1 text-sm text-amber-100/80">
-            Preencha Plano de teste e Teste Principal para reprocessar esses registros.
+          <strong>Correção manual de testes sem De/Para</strong>
+          <p className="mt-1">
+            Escolha o Teste Principal (o plano é preenchido junto), confira no pop-up e salve.
           </p>
         </div>
         <Button onClick={onApply} disabled={completedCount === 0} variant="secondary">
-          <Save className="mr-2 h-4 w-4" /> Aplicar correções
+          <Save size={16} /> Revisar e salvar
         </Button>
       </div>
 
-      <div className="max-h-[420px] overflow-auto rounded-lg border border-slate-800 bg-slate-950">
-        <table className="min-w-[900px] border-collapse text-sm">
-          <thead className="sticky top-0 z-10 bg-slate-900 text-slate-300">
+      <datalist id="testes-conhecidos">
+        {Array.from(knownTests.keys()).map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+
+      <div className="tabela-wrap tabela-wrap--rolagem">
+        <table className="tabela tabela--topo min-w-[900px]">
+          <thead>
             <tr>
-              <th className="border-b border-slate-800 px-3 py-3 text-left font-semibold">Teste recebido</th>
-              <th className="border-b border-slate-800 px-3 py-3 text-left font-semibold">Ticket para consulta</th>
-              <th className="border-b border-slate-800 px-3 py-3 text-left font-semibold">Plano de teste</th>
-              <th className="border-b border-slate-800 px-3 py-3 text-left font-semibold">Teste Principal</th>
+              <th>Teste recebido</th>
+              <th>Ticket para consulta</th>
+              <th>Plano de teste</th>
+              <th>Teste Principal</th>
             </tr>
           </thead>
           <tbody>
-            {tests.map((testName, index) => (
-              <tr key={testName} className={index % 2 === 0 ? "bg-slate-950" : "bg-slate-900/70"}>
-                <td className="max-w-[360px] border-b border-slate-800 px-3 py-3 text-slate-200">
+            {tests.map((testName) => (
+              <tr key={testName}>
+                <td className="max-w-[360px]">
                   <span className="block truncate" title={testName}>{testName}</span>
                 </td>
-                <td className="min-w-[260px] border-b border-slate-800 px-3 py-3">
+                <td className="min-w-[260px]">
                   <div className="flex gap-2">
                     <Input
+                    className="input--sm"
                       value={lookupTickets[testName] ?? ""}
                       onChange={(event) => onLookupTicketChange(testName, event.target.value)}
                       placeholder="Ticket original"
                     />
-                    <Button type="button" variant="secondary" onClick={() => onLookupTicket(testName)}>
+                    <Button type="button" variant="secondary" className="btn--sm" onClick={() => onLookupTicket(testName)}>
                       Consultar
                     </Button>
                   </div>
-                  {lookupMessages[testName] && <p className="mt-2 text-xs text-slate-400">{lookupMessages[testName]}</p>}
+                  {lookupMessages[testName] && <p className="subtitulo">{lookupMessages[testName]}</p>}
                 </td>
-                <td className="border-b border-slate-800 px-3 py-3">
+                <td>
                   <Input
+                    className="input--sm"
                     value={values[testName]?.planoDeTeste ?? ""}
                     onChange={(event) => onChange(testName, "planoDeTeste", event.target.value)}
                     placeholder="Plano de teste"
                   />
                 </td>
-                <td className="border-b border-slate-800 px-3 py-3">
+                <td>
                   <Input
+                    className="input--sm"
                     value={values[testName]?.testePrincipal ?? ""}
-                    onChange={(event) => onChange(testName, "testePrincipal", event.target.value)}
+                    list="testes-conhecidos"
+                    onChange={(event) => {
+                      onChange(testName, "testePrincipal", event.target.value);
+                      const plano = knownTests.get(event.target.value);
+                      if (plano) onChange(testName, "planoDeTeste", plano);
+                    }}
                     placeholder="Teste Principal"
                   />
                 </td>

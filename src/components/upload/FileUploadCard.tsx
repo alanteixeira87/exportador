@@ -1,4 +1,45 @@
-import { FileInput, Upload } from "lucide-react";
+import { useState } from "react";
+import { FileCheck2, Upload } from "lucide-react";
+
+export function Dropzone({ title, hint, file, onChange }: { title: string; hint: string; file: File | null; onChange: (file: File | null) => void }) {
+  const [dragging, setDragging] = useState(false);
+  const Icon = file ? FileCheck2 : Upload;
+
+  return (
+    <label
+      className={`dropzone ${dragging ? "ativo" : ""}`}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        const dropped = event.dataTransfer.files[0];
+        if (dropped) onChange(dropped);
+      }}
+    >
+      <span className="dropzone__icone" aria-hidden="true">
+        <Icon size={32} />
+      </span>
+      <strong className="block">{title}</strong>
+      <span className="subtitulo block">{hint}</span>
+      <span className="subtitulo block">{file ? <strong>{file.name}</strong> : "Arraste o arquivo aqui ou clique para selecionar"}</span>
+      <input
+        type="file"
+        accept=".xlsx"
+        className="sr-only"
+        onChange={(event) => {
+          const selected = event.target.files?.[0];
+          if (selected) onChange(selected);
+          // permite escolher o mesmo arquivo de novo depois de "Limpar"
+          event.target.value = "";
+        }}
+      />
+    </label>
+  );
+}
 
 export function FileUploadCard({
   mode,
@@ -17,59 +58,35 @@ export function FileUploadCard({
   onBaseFileChange: (file: File | null) => void;
   onReexecFileChange: (file: File | null) => void;
 }) {
-  const fileNameClass = "mt-3 truncate rounded-md bg-slate-900 px-3 py-2 text-sm text-slate-300";
-
   return (
     <div className="space-y-3">
       {mode === "single" ? (
-        <label className="group block rounded-lg border border-slate-800 bg-slate-950/80 p-4 transition hover:border-cyan-400">
-          <div className="flex items-center gap-3 text-slate-100">
-            <FileInput className="h-5 w-5 text-cyan-400" />
-            <span className="font-semibold">Selecionar planilha completa</span>
-          </div>
-          <p className="mt-2 text-sm text-slate-400">A planilha deve conter todas as abas obrigatórias.</p>
-          <input
-            type="file"
-            accept=".xlsx"
-            className="invisible absolute h-0 w-0"
-            onChange={(event) => onSingleFileChange(event.target.files?.[0] ?? null)}
-          />
-          {singleFile && <p className={fileNameClass}>Arquivo selecionado: {singleFile.name}</p>}
-        </label>
+        <Dropzone
+          key="single"
+          title="Planilha completa"
+          hint="A planilha deve conter todas as abas obrigatórias."
+          file={singleFile}
+          onChange={onSingleFileChange}
+        />
       ) : (
-        <>
-          <label className="group block rounded-lg border border-slate-800 bg-slate-950/80 p-4 transition hover:border-cyan-400">
-            <div className="flex items-center gap-3 text-slate-100">
-              <Upload className="h-5 w-5 text-cyan-400" />
-              <span className="font-semibold">Selecionar Base Principal</span>
-            </div>
-            <p className="mt-2 text-sm text-slate-400">Contém Tickets Originais, De-para Teste e De-para Formato.</p>
-            <input
-              type="file"
-              accept=".xlsx"
-              className="invisible absolute h-0 w-0"
-              onChange={(event) => onBaseFileChange(event.target.files?.[0] ?? null)}
-            />
-            {baseFile && <p className={fileNameClass}>Arquivo selecionado: {baseFile.name}</p>}
-          </label>
-
-          <label className="group block rounded-lg border border-slate-800 bg-slate-950/80 p-4 transition hover:border-cyan-400">
-            <div className="flex items-center gap-3 text-slate-100">
-              <FileInput className="h-5 w-5 text-cyan-400" />
-              <span className="font-semibold">Selecionar Planilha de Reexecução</span>
-            </div>
-            <p className="mt-2 text-sm text-slate-400">Contém apenas a aba Tickets Reexecucao.</p>
-            <input
-              type="file"
-              accept=".xlsx"
-              className="invisible absolute h-0 w-0"
-              onChange={(event) => onReexecFileChange(event.target.files?.[0] ?? null)}
-            />
-            {reexecFile && <p className={fileNameClass}>Arquivo selecionado: {reexecFile.name}</p>}
-          </label>
-        </>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Dropzone
+            key="base"
+            title="Base Principal"
+            hint="Contém Tickets Originais, De-para Teste e De-para Formato."
+            file={baseFile}
+            onChange={onBaseFileChange}
+          />
+          <Dropzone
+            key="reexec"
+            title="Planilha de Reexecução"
+            hint="Contém apenas a aba Tickets Reexecucao."
+            file={reexecFile}
+            onChange={onReexecFileChange}
+          />
+        </div>
       )}
-      <p className="text-sm text-slate-500">Tamanho máximo recomendado por arquivo: 20 MB.</p>
+      <p className="subtitulo">Formato .xlsx. Tamanho máximo recomendado por arquivo: 20 MB.</p>
     </div>
   );
 }

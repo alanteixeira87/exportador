@@ -5,6 +5,7 @@ export function normalizeTicket(value: unknown): string {
     return Math.trunc(value).toString();
   }
 
-  const ticket = normalizeText(value).replace(/\s+/g, "");
+  // "#123456" é erro de digitação comum na planilha recebida: vale só a numeração
+  const ticket = normalizeText(value).replace(/[\s#]+/g, "");
   return ticket.replace(/\.0+$/, "").trim();
 }

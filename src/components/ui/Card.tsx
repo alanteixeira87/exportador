@@ -1,12 +1,16 @@
 import type { ReactNode } from "react";
 
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, eyebrow, subtitle, children }: { title: string; eyebrow?: string; subtitle?: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg border border-slate-800 bg-slate-900/95 shadow-card">
-      <div className="border-b border-slate-800 px-5 py-4">
-        <h2 className="text-base font-semibold text-white">{title}</h2>
+    <section className="card">
+      <div className="card__topo">
+        <div>
+          {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+          <h2 className="titulo-secao">{title}</h2>
+          {subtitle && <p className="subtitulo">{subtitle}</p>}
+        </div>
       </div>
-      <div className="space-y-4 p-5">{children}</div>
+      <div className="space-y-4">{children}</div>
     </section>
   );
 }

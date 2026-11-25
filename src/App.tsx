@@ -1,26 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowDownToLine,
-  BarChart3,
-  CheckCircle2,
-  FileCheck2,
-  FolderOpen,
-  RefreshCcw,
-  Search,
-  ShieldCheck,
-  Zap,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownToLine, FolderOpen, Menu, RefreshCcw, Zap } from "lucide-react";
+import { UpdateBasePanel } from "./components/base/UpdateBasePanel";
 import { ImportConfigCard } from "./components/config/ImportConfigCard";
+import { Sidebar, VIEW_TITLES, type View } from "./components/layout/Sidebar";
 import { ImportPreviewTable } from "./components/processing/ImportPreviewTable";
 import { InconsistenciesTable, type TicketCorrectionValue } from "./components/processing/InconsistenciesTable";
 import { ManualTestMappingPanel, type ManualTestMappingValue } from "./components/processing/ManualTestMappingPanel";
+import { ConfirmMappingDialog } from "./components/processing/ConfirmMappingDialog";
+import { SavedMappingsTable } from "./components/processing/SavedMappingsTable";
 import { FileUploadCard } from "./components/upload/FileUploadCard";
 import { UploadModeSelector } from "./components/upload/UploadModeSelector";
 import { Button } from "./components/ui/Button";
 import { Card } from "./components/ui/Card";
 import { Input } from "./components/ui/Input";
 import { Select } from "./components/ui/Select";
+import { exportCsv } from "./lib/csv/exportCsv";
+import { isValidSla, todayExcelSerial } from "./lib/excel/excelDate";
 import { findWorksheet } from "./lib/excel/findWorksheet";
 import { readWorkbookFromFile } from "./lib/excel/readWorkbookFromFile";
 import { worksheetToJson } from "./lib/excel/worksheetToJson";
@@ -30,6 +25,13 @@ import { normalizeText } from "./lib/normalizers/normalizeText";
 import { normalizeTicket } from "./lib/normalizers/normalizeTicket";
 import { processReexecucoes } from "./lib/processors/processReexecucoes";
 import { loadConfig, saveConfig } from "./lib/storage/localStorageConfig";
+import {
+  loadTestMappings,
+  mergeTestMappings,
+  savedMappingsToApply,
+  storeTestMappings,
+  type SavedTestMapping,
+} from "./lib/storage/testMappings";
 import type { ProcessingConfig } from "./lib/types/processing";
 import { validateRequiredColumns } from "./lib/validators/validateRequiredColumns";
 import { validateWorkbookStructure } from "./lib/validators/validateWorkbookStructure";
@@ -38,7 +40,7 @@ const DEFAULT_CONFIG: ProcessingConfig = {
   ciclo: "16",
   grupo: "Reteste",
   wellKnown: "Well-known1",
-  slaTeste: "46087",
+  slaTeste: todayExcelSerial(),
   cliente: "1",
 };
 
@@ -80,35 +82,26 @@ function readRequiredSheet(workbook: Awaited<ReturnType<typeof readWorkbookFromF
   return worksheet;
 }
 
-function MetricCard({
-  label,
-  value,
-  icon: Icon,
-  tone,
-}: {
-  label: string;
-  value: string | number;
-  icon: typeof BarChart3;
-  tone: "cyan" | "emerald" | "amber" | "rose";
-}) {
-  const toneClasses = {
-    cyan: "border-cyan-500/20 bg-cyan-500/10 text-cyan-200",
-    emerald: "border-emerald-500/20 bg-emerald-500/10 text-emerald-200",
-    amber: "border-amber-500/20 bg-amber-500/10 text-amber-200",
-    rose: "border-rose-500/20 bg-rose-500/10 text-rose-200",
-  };
-
+function MetricCard({ label, value, hint }: { label: string; value: string | number; hint: string }) {
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-slate-400">{label}</p>
-        <span className={`rounded-lg border p-2 ${toneClasses[tone]}`}>
-          <Icon className="h-4 w-4" />
-        </span>
-      </div>
-      <p className="mt-3 text-3xl font-semibold text-white">{value}</p>
+    <div className="card kpi">
+      <span className="kpi__rotulo">{label}</span>
+      <span className={`kpi__valor ${typeof value === "string" ? "kpi__valor--texto" : ""}`}>{value}</span>
+      <span className="kpi__legenda">{hint}</span>
     </div>
   );
+}
+
+const SIDEBAR_KEY = "sidebar:recolhida";
+// mesmo ponto de quebra do CSS: abaixo dele a sidebar vira gaveta
+const SMALL_SCREEN = "(max-width: 960px)";
+
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 function App() {
@@ -132,11 +125,36 @@ function App() {
   const [manualLookupMessages, setManualLookupMessages] = useState<Record<string, string>>({});
   const [manualTicketCorrections, setManualTicketCorrections] = useState<Record<string, TicketCorrectionValue>>({});
 
+  const [view, setView] = useState<View>("arquivos");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+
   useEffect(() => {
     saveConfig(config);
   }, [config]);
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+    } catch {
+      // sem armazenamento: a preferência vale só nesta sessão
+    }
+  }, [collapsed]);
+
+  const toggleMenu = () => {
+    if (window.matchMedia(SMALL_SCREEN).matches) setMenuOpen(true);
+    else setCollapsed((current) => !current);
+  };
+
   const isStructureValid = validationMessages.length === 0 && parsedData !== null;
+  const hasSla = isValidSla(config.slaTeste);
+  const [ignoreDevice, setIgnoreDevice] = useState(false);
+  const [savedMappings, setSavedMappings] = useState(loadTestMappings);
+  const [pendingMappings, setPendingMappings] = useState<SavedTestMapping[] | null>(null);
+  const [storageFailed, setStorageFailed] = useState(false);
+  // muda a cada troca de arquivo, para descartar uma leitura que ainda estava em andamento
+  const dataVersion = useRef(0);
+  const [isOutdated, setIsOutdated] = useState(false);
 
   const filteredImportRows = useMemo(() => {
     if (!processingResult) return [];
@@ -194,35 +212,82 @@ function App() {
     }).length;
   }, [parsedData, processingScope]);
 
+  // nomes que já existem no De-para Teste, com o plano de cada um
+  const knownTests = useMemo(
+    () =>
+      new Map(
+        Array.from(buildTestMapping(parsedData?.deParaTeste ?? []).values()).map((item) => [item.testePrincipal, item.planoDeTeste]),
+      ),
+    [parsedData],
+  );
+
   const metrics = [
     {
       label: "Linhas lidas",
       value: processingResult?.summary.totalLinhasLidasReexecucao ?? scopedTicketsCount,
-      icon: BarChart3,
-      tone: "cyan" as const,
+      hint: "Tickets de reexecução",
     },
-    {
-      label: "Registros válidos",
-      value: processingResult?.summary.totalValidos ?? 0,
-      icon: FileCheck2,
-      tone: "emerald" as const,
-    },
-    {
-      label: "Inconsistências",
-      value: processingResult?.summary.totalInconsistencias ?? 0,
-      icon: AlertTriangle,
-      tone: processingResult?.summary.totalInconsistencias ? ("rose" as const) : ("amber" as const),
-    },
+    { label: "Registros válidos", value: processingResult?.summary.totalValidos ?? 0, hint: "Prontos para exportar" },
+    { label: "Inconsistências", value: processingResult?.summary.totalInconsistencias ?? 0, hint: "A revisar" },
     {
       label: "Status",
       value: isStructureValid ? "Validado" : "Pendente",
-      icon: ShieldCheck,
-      tone: isStructureValid ? ("emerald" as const) : ("amber" as const),
+      hint: isStructureValid ? "Estrutura conferida" : "Valide a estrutura",
     },
   ];
 
+  const currentStep = processingResult ? 2 : isStructureValid ? 1 : 0;
+
   const handleConfigChange = (key: keyof ProcessingConfig, value: string) => {
     setConfigState((current) => ({ ...current, [key]: value }));
+    if (processingResult) {
+      setProcessingResult(null);
+      setIsOutdated(true);
+    }
+  };
+
+  const resetData = () => {
+    dataVersion.current += 1;
+    setIsOutdated(false);
+    setParsedData(null);
+    setProcessingResult(null);
+    setValidationMessages([]);
+    setWarningMessages([]);
+    setSearchImport("");
+    setFilterTipoTeste("");
+    setFilterPlano("");
+    setSearchInconsistency("");
+    setFilterSeverity("");
+    setManualTestMappings({});
+    setManualLookupTickets({});
+    setManualLookupMessages({});
+    setManualTicketCorrections({});
+  };
+
+  const handleModeChange = (nextMode: UploadMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    resetData();
+  };
+
+  const handleFileChange = (setFile: (file: File | null) => void) => (file: File | null) => {
+    setFile(file);
+    resetData();
+  };
+
+  const handleIgnoreDeviceChange = (checked: boolean) => {
+    setIgnoreDevice(checked);
+    if (processingResult) {
+      setProcessingResult(null);
+      setIsOutdated(true);
+    }
+  };
+
+  const handleUseUpdatedBase = (file: File) => {
+    setMode("split");
+    setBaseFile(file);
+    resetData();
+    setView("arquivos");
   };
 
   const handleScopeChange = (value: string) => {
@@ -307,10 +372,13 @@ function App() {
   };
 
   const handleValidateStructure = async () => {
+    setView("arquivos");
     setValidationMessages([]);
     setWarningMessages([]);
     setParsedData(null);
     setProcessingResult(null);
+    setIsOutdated(false);
+    const version = ++dataVersion.current;
 
     try {
       const fileMessages =
@@ -328,6 +396,7 @@ function App() {
 
       if (mode === "single" && singleFile) {
         const workbook = await readWorkbookFromFile(singleFile);
+        if (version !== dataVersion.current) return;
         const messages = validateWorkbookStructure(workbook, [
           "Tickets Reexecucao",
           "Tickets Originais",
@@ -355,6 +424,7 @@ function App() {
       if (mode === "split" && baseFile && reexecFile) {
         const baseWorkbook = await readWorkbookFromFile(baseFile);
         const reexecWorkbook = await readWorkbookFromFile(reexecFile);
+        if (version !== dataVersion.current) return;
         const messages = [
           ...validateWorkbookStructure(baseWorkbook, ["Tickets Originais", "De-para Teste", "De-para Formato"]),
           ...validateWorkbookStructure(reexecWorkbook, ["Tickets Reexecucao"]),
@@ -385,16 +455,28 @@ function App() {
         setWarningMessages(validation.warnings);
       }
     } catch (error) {
+      if (version !== dataVersion.current) return;
       setValidationMessages([`Falha ao ler o arquivo: ${String(error)}`]);
       setParsedData(null);
       setProcessingResult(null);
     }
   };
 
+  const runProcessing = (data: ParsedData, mappings: SavedTestMapping[]) =>
+    processReexecucoes({
+      ...data,
+      config,
+      manualTestMappings: savedMappingsToApply(mappings, data.deParaTeste),
+      manualTicketCorrections,
+      ignoreDeviceProblems: ignoreDevice,
+    });
+
   const handleProcessData = () => {
     const scopedData = getScopedParsedData();
-    if (!scopedData) return;
-    setProcessingResult(processReexecucoes({ ...scopedData, config, manualTestMappings, manualTicketCorrections }));
+    if (!scopedData || !hasSla) return;
+    setProcessingResult(runProcessing(scopedData, savedMappings));
+    setIsOutdated(false);
+    setView("importacao");
   };
 
   const handleManualMappingChange = (testName: string, field: keyof ManualTestMappingValue, value: string) => {
@@ -456,10 +538,39 @@ function App() {
     }));
   };
 
+  // abre o pop-up de conferência; nada é salvo antes da confirmação
   const handleApplyManualMappings = () => {
+    const completed = testsWithoutMapping
+      .map((nomePlanilha) => ({
+        nomePlanilha,
+        testePrincipal: manualTestMappings[nomePlanilha]?.testePrincipal.trim() ?? "",
+        planoDeTeste: manualTestMappings[nomePlanilha]?.planoDeTeste.trim() ?? "",
+      }))
+      .filter((item) => item.testePrincipal && item.planoDeTeste);
+    if (completed.length > 0) setPendingMappings(completed);
+  };
+
+  const updateSavedMappings = (next: SavedTestMapping[]) => {
+    setSavedMappings(next);
+    setStorageFailed(!storeTestMappings(next));
+  };
+
+  const handleConfirmMappings = () => {
+    if (!pendingMappings) return;
+    const next = mergeTestMappings(savedMappings, pendingMappings);
+    updateSavedMappings(next);
+    setPendingMappings(null);
     const scopedData = getScopedParsedData();
-    if (!scopedData) return;
-    setProcessingResult(processReexecucoes({ ...scopedData, config, manualTestMappings, manualTicketCorrections }));
+    if (scopedData) setProcessingResult(runProcessing(scopedData, next));
+  };
+
+  const handleRemoveMapping = (nomePlanilha: string) => {
+    updateSavedMappings(savedMappings.filter((item) => item.nomePlanilha !== nomePlanilha));
+    setManualTestMappings({});
+    if (processingResult) {
+      setProcessingResult(null);
+      setIsOutdated(true);
+    }
   };
 
   const handleTicketCorrectionChange = (rowKey: string, field: keyof TicketCorrectionValue, value: string) => {
@@ -476,7 +587,7 @@ function App() {
   const handleApplyTicketCorrections = () => {
     const scopedData = getScopedParsedData();
     if (!scopedData) return;
-    setProcessingResult(processReexecucoes({ ...scopedData, config, manualTestMappings, manualTicketCorrections }));
+    setProcessingResult(runProcessing(scopedData, savedMappings));
   };
 
   const handleExportFinal = async () => {
@@ -485,147 +596,182 @@ function App() {
     await exportFinalWorkbook(processingResult.validRows, processingResult.inconsistencies);
   };
 
+  const handleExportCsv = () => {
+    if (processingResult) exportCsv(processingResult.validRows);
+  };
+
   const handleClear = () => {
+    setView("arquivos");
     setSingleFile(null);
     setBaseFile(null);
     setReexecFile(null);
-    setParsedData(null);
-    setProcessingResult(null);
-    setValidationMessages([]);
-    setWarningMessages([]);
-    setSearchImport("");
-    setFilterTipoTeste("");
-    setFilterPlano("");
-    setSearchInconsistency("");
-    setFilterSeverity("");
-    setManualTestMappings({});
-    setManualLookupTickets({});
-    setManualLookupMessages({});
-    setManualTicketCorrections({});
+    resetData();
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto flex min-h-screen max-w-[1800px] flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-        <header className="rounded-lg border border-slate-800 bg-slate-900/90 px-6 py-5 shadow-card">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <p className="text-sm uppercase tracking-[0.24em] text-cyan-300/80">Service Desk</p>
-              <h1 className="mt-1 text-3xl font-semibold text-white">Importador de Reexecuções</h1>
-              <p className="mt-2 max-w-3xl text-sm text-slate-300">
-                Validação, cruzamento e exportação de reexecuções em um painel único.
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Button onClick={handleValidateStructure} variant="secondary">
-                <FolderOpen className="mr-2 h-4 w-4" /> Validar estrutura
-              </Button>
-              <Button onClick={handleProcessData} disabled={!isStructureValid}>
-                <Zap className="mr-2 h-4 w-4" /> Processar dados
-              </Button>
-              <Button onClick={handleExportFinal} disabled={!processingResult} variant="secondary">
-                <ArrowDownToLine className="mr-2 h-4 w-4" /> Exportar Excel
-              </Button>
-              <Button onClick={handleClear} variant="ghost">
-                <RefreshCcw className="mr-2 h-4 w-4" /> Limpar
-              </Button>
-            </div>
+    <div className="app">
+      <Sidebar
+        view={view}
+        open={menuOpen}
+        collapsed={collapsed}
+        counts={{ correcao: testsWithoutMapping.length, inconsistencias: processingResult?.inconsistencies.length }}
+        onSelect={setView}
+        onClose={() => setMenuOpen(false)}
+      />
+      <div className="app__main">
+        <header className="header">
+          <button
+            type="button"
+            className="btn-icone header__menu"
+            onClick={toggleMenu}
+            aria-label={collapsed ? "Expandir menu" : "Recolher menu"}
+            title={collapsed ? "Expandir menu" : "Recolher menu"}
+          >
+            <Menu size={20} />
+          </button>
+          <h1 className="header__titulo">{VIEW_TITLES[view]}</h1>
+          <div className="header__acoes">
+            <span className="chip chip--verde" title="Os arquivos não saem do seu navegador">
+              <span className="chip__ponto" aria-hidden="true" />
+              Processamento local
+            </span>
+            <Button onClick={handleValidateStructure} variant="secondary">
+              <FolderOpen size={16} /> Validar estrutura
+            </Button>
+            <Button onClick={handleProcessData} disabled={!isStructureValid || !hasSla} title={hasSla ? undefined : "Informe o SLA teste"}>
+              <Zap size={16} /> Processar dados
+            </Button>
+            <Button onClick={handleExportFinal} disabled={!processingResult} variant="secondary">
+              <ArrowDownToLine size={16} /> Exportar Excel
+            </Button>
+            <Button onClick={handleExportCsv} disabled={!processingResult?.validRows.length} variant="secondary">
+              <ArrowDownToLine size={16} /> Exportar CSV
+            </Button>
+            <Button onClick={handleClear} variant="ghost">
+              <RefreshCcw size={16} /> Limpar
+            </Button>
           </div>
         </header>
 
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {metrics.map((metric) => (
-            <MetricCard key={metric.label} {...metric} />
-          ))}
-        </section>
+        <main className="conteudo !pt-5">
+          {view !== "atualizar" && (
+          <>
+          <ol className="passos m-0 list-none p-0">
+            {["Arquivos e validação", "Processamento", "Revisão e exportação"].map((step, index) => (
+              <li key={step} className={`passo ${index === currentStep ? "atual" : ""} ${index < currentStep ? "feito" : ""}`}>
+                <span className="passo__n">{index < currentStep ? "✓" : index + 1}</span>
+                {step}
+              </li>
+            ))}
+          </ol>
 
-        <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-          <div>
-            <Card title="Configurações da importação">
-              <div className="space-y-5">
-                <div className="space-y-2">
-                  <label className="block text-sm font-medium text-slate-300">Tipo de ticket</label>
-                  <select
-                    className="w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none transition-colors focus:border-cyan-400 focus:ring-2 focus:ring-cyan-500/20"
-                    value={processingScope}
-                    onChange={(event) => handleScopeChange(event.target.value)}
-                  >
-                    <option value="ambos">Ambos</option>
-                    <option value="reexecucao">Retestes / Reexecução</option>
-                    <option value="contestacao">Contestação</option>
-                  </select>
+          <section className="kpis">
+            {metrics.map((metric) => (
+              <MetricCard key={metric.label} {...metric} />
+            ))}
+          </section>
+          </>
+          )}
+
+          {isOutdated && (
+            <div className="aviso aviso--alerta" role="status">
+              As configurações mudaram. Clique em Processar dados para atualizar o resultado antes de exportar.
+            </div>
+          )}
+          {!hasSla && (
+            <div className="aviso aviso--alerta" role="status">
+              Informe a data do SLA teste em Arquivos e configuração para poder processar.
+            </div>
+          )}
+
+          {/* escondido em vez de removido, para não perder a comparação ao trocar de tela */}
+          <div className={view === "atualizar" ? "pilha" : "hidden"}>
+            <UpdateBasePanel savedMappings={savedMappings} onUseBase={handleUseUpdatedBase} />
+          </div>
+
+          {view === "arquivos" && (
+            <>
+              {validationMessages.map((message) => (
+                <div key={message} className="aviso aviso--erro" role="alert">
+                  {message}
                 </div>
-                <ImportConfigCard config={config} onConfigChange={handleConfigChange} />
-              </div>
-            </Card>
-          </div>
-
-          <div>
-            <Card title="Arquivos">
-              <div className="space-y-5">
-                <UploadModeSelector mode={mode} onChange={setMode} />
-                <FileUploadCard
-                  mode={mode}
-                  singleFile={singleFile}
-                  baseFile={baseFile}
-                  reexecFile={reexecFile}
-                  onSingleFileChange={setSingleFile}
-                  onBaseFileChange={setBaseFile}
-                  onReexecFileChange={setReexecFile}
-                />
-              </div>
-            </Card>
-          </div>
-
-          <div>
-            <Card title="Status de validação">
-              <div className="space-y-3">
-                {validationMessages.length === 0 ? (
-                  <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-4 text-emerald-100">
-                    <div className="flex items-center gap-2 text-sm">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-300" /> Estrutura válida.
-                    </div>
-                  </div>
-                ) : (
-                  validationMessages.map((message) => (
-                    <div key={message} className="rounded-lg border border-rose-500/20 bg-rose-500/10 p-4 text-rose-100">
-                      <p className="text-sm">{message}</p>
-                    </div>
-                  ))
-                )}
-
-                {warningMessages.length > 0 && (
-                  <div className="rounded-lg border border-amber-500/20 bg-amber-500/10 p-4 text-amber-100">
-                    <div className="flex items-center gap-2 text-sm">
-                      <ShieldCheck className="h-4 w-4 text-amber-200" /> Avisos:
-                    </div>
-                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+              ))}
+              {validationMessages.length === 0 && (
+                <div className={`aviso ${parsedData ? "aviso--ok" : ""}`} role="status">
+                  {parsedData ? "Estrutura válida. Clique em Processar dados." : "Selecione os arquivos e clique em Validar estrutura."}
+                </div>
+              )}
+              {warningMessages.length > 0 && (
+                <div className="aviso aviso--alerta">
+                  <div>
+                    <strong>Avisos</strong>
+                    <ul className="mt-1 list-disc pl-5">
                       {warningMessages.map((warning) => (
                         <li key={warning}>{warning}</li>
                       ))}
                     </ul>
                   </div>
-                )}
-              </div>
-            </Card>
-          </div>
-        </section>
-
-        <main className="min-w-0 flex-1 space-y-6">
-            <Card title="Prévia da Importação">
-              <div className="flex flex-col gap-4">
-                <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_220px_220px]">
-                  <Input value={searchImport} onChange={(event) => setSearchImport(event.target.value)} placeholder="Buscar na importação" />
-                  <Select value={filterTipoTeste} onChange={(event) => setFilterTipoTeste(event.target.value)} options={uniqueTipoTestes} placeholder="Filtrar Tipo Teste" />
-                  <Select value={filterPlano} onChange={(event) => setFilterPlano(event.target.value)} options={uniquePlanos} placeholder="Filtrar Plano de teste" />
                 </div>
-                <ImportPreviewTable rows={filteredImportRows} />
-              </div>
-            </Card>
+              )}
 
-            <Card title="Correção manual">
+              <div className="grade-config">
+                <Card eyebrow="Entrada" title="Arquivos">
+                  <UploadModeSelector mode={mode} onChange={handleModeChange} />
+                  <FileUploadCard
+                    mode={mode}
+                    singleFile={singleFile}
+                    baseFile={baseFile}
+                    reexecFile={reexecFile}
+                    onSingleFileChange={handleFileChange(setSingleFile)}
+                    onBaseFileChange={handleFileChange(setBaseFile)}
+                    onReexecFileChange={handleFileChange(setReexecFile)}
+                  />
+                </Card>
+                <Card eyebrow="Parâmetros" title="Configurações da importação">
+                  <label className="campo">
+                    <span className="campo__rotulo">Tipo de ticket</span>
+                    <select className="select" value={processingScope} onChange={(event) => handleScopeChange(event.target.value)}>
+                      <option value="ambos">Ambos</option>
+                      <option value="reexecucao">Retestes / Reexecução</option>
+                      <option value="contestacao">Contestação</option>
+                    </select>
+                  </label>
+                  <ImportConfigCard config={config} onConfigChange={handleConfigChange} />
+                  <label className="aviso cursor-pointer">
+                    <input type="checkbox" className="mt-1" checked={ignoreDevice} onChange={(event) => handleIgnoreDeviceChange(event.target.checked)} />
+                    <span>
+                      <strong className="block">Ignorar tipo de dispositivo ausente ou inválido</strong>
+                      A linha é aceita se o número do ticket pai aparecer no título ou na descrição do filho. Sem dispositivo válido, vale a forma de execução ou App.
+                    </span>
+                  </label>
+                </Card>
+              </div>
+            </>
+          )}
+
+          {!!processingResult?.deviceIgnored.length && (
+            <div className="aviso aviso--alerta" role="status">
+              {processingResult.deviceIgnored.length} registro(s) aceito(s) com o dispositivo ignorado e o ticket pai confirmado. Tickets filhos:{" "}
+              {processingResult.deviceIgnored.join(", ")}.
+            </div>
+          )}
+
+          {view === "importacao" && (
+            <Card eyebrow="Revisão" title="Registros para importação" subtitle={`${filteredImportRows.length} registros exibidos`}>
+              <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_220px_220px]">
+                <Input value={searchImport} onChange={(event) => setSearchImport(event.target.value)} placeholder="Buscar na importação" />
+                <Select value={filterTipoTeste} onChange={(event) => setFilterTipoTeste(event.target.value)} options={uniqueTipoTestes} placeholder="Filtrar Tipo Teste" />
+                <Select value={filterPlano} onChange={(event) => setFilterPlano(event.target.value)} options={uniquePlanos} placeholder="Filtrar Plano de teste" />
+              </div>
+              <ImportPreviewTable rows={filteredImportRows} />
+            </Card>
+          )}
+
+          {view === "correcao" && (
+            <Card eyebrow="De/Para" title="Testes sem mapeamento">
               <ManualTestMappingPanel
                 tests={testsWithoutMapping}
+                knownTests={knownTests}
                 values={manualTestMappings}
                 lookupTickets={manualLookupTickets}
                 lookupMessages={manualLookupMessages}
@@ -634,37 +780,49 @@ function App() {
                 onLookupTicket={handleLookupTicket}
                 onApply={handleApplyManualMappings}
               />
-              {testsWithoutMapping.length === 0 && (
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-6 text-slate-400">
-                  <p>Nenhum teste sem De/Para pendente.</p>
-                </div>
-              )}
+              {testsWithoutMapping.length === 0 && <div className="vazio">Nenhum teste sem De/Para pendente.</div>}
             </Card>
+          )}
 
-            <Card title="Prévia de Inconsistências">
-              <div className="flex flex-col gap-4">
-                <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_220px_220px]">
-                  <Input value={searchInconsistency} onChange={(event) => setSearchInconsistency(event.target.value)} placeholder="Buscar ticket" />
-                  <Select
-                    value={filterSeverity}
-                    onChange={(event) => setFilterSeverity(event.target.value)}
-                    options={["critico", "mapeamento", "obrigatorio", "alerta"]}
-                    placeholder="Filtrar Severidade"
-                  />
-                  <div className="flex min-h-11 items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 text-slate-400">
-                    <Search className="h-4 w-4" />
-                    <span>{filteredInconsistencies.length} filtradas</span>
-                  </div>
-                </div>
-                <InconsistenciesTable
-                  rows={filteredInconsistencies}
-                  corrections={manualTicketCorrections}
-                  onCorrectionChange={handleTicketCorrectionChange}
-                  onApplyCorrections={handleApplyTicketCorrections}
+          {view === "correcao" && (
+            <Card
+              eyebrow="Memória do sistema"
+              title="De-para salvos"
+              subtitle="Ficam neste navegador. Se o nome entrar na aba De-para Teste, vale o da planilha."
+            >
+              {storageFailed && <div className="aviso aviso--erro">O navegador não deixou salvar. Vale só até fechar a página.</div>}
+              <SavedMappingsTable mappings={savedMappings} onRemove={handleRemoveMapping} />
+            </Card>
+          )}
+
+          {view === "inconsistencias" && (
+            <Card eyebrow="Revisão" title="Linhas com problema" subtitle={`${filteredInconsistencies.length} inconsistências exibidas`}>
+              <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_220px]">
+                <Input value={searchInconsistency} onChange={(event) => setSearchInconsistency(event.target.value)} placeholder="Buscar ticket" />
+                <Select
+                  value={filterSeverity}
+                  onChange={(event) => setFilterSeverity(event.target.value)}
+                  options={["critico", "mapeamento", "obrigatorio", "alerta"]}
+                  placeholder="Filtrar Severidade"
                 />
               </div>
+              <InconsistenciesTable
+                rows={filteredInconsistencies}
+                corrections={manualTicketCorrections}
+                onCorrectionChange={handleTicketCorrectionChange}
+                onApplyCorrections={handleApplyTicketCorrections}
+              />
             </Card>
+          )}
         </main>
+        {pendingMappings && (
+          <ConfirmMappingDialog
+            mappings={pendingMappings}
+            knownTests={new Set(knownTests.keys())}
+            onConfirm={handleConfirmMappings}
+            onCancel={() => setPendingMappings(null)}
+          />
+        )}
       </div>
     </div>
   );

@@ -66,6 +66,12 @@ function resolveTicketPai(ticket: TicketReexecucao, originalsMap: Map<string, Ti
   return fvpTicket || contestacaoTicket;
 }
 
+// o filho "bate" com o pai quando o número do pai aparece no título ou na descrição dele
+function citesParent(ticket: TicketReexecucao, ticketPai: string): boolean {
+  if (!/^\d+$/.test(ticketPai)) return false;
+  return new RegExp(`(?<!\\d)${ticketPai}(?!\\d)`).test(`${ticket.titulo ?? ""} ${ticket.descricao ?? ""}`);
+}
+
 function buildOriginalMap(rows: Array<Record<string, string> | TicketOriginal>): Map<string, TicketOriginal> {
   const map = new Map<string, TicketOriginal>();
 
@@ -109,10 +115,12 @@ export function processReexecucoes(input: {
   config: ProcessingConfig;
   manualTestMappings?: Record<string, { planoDeTeste: string; testePrincipal: string }>;
   manualTicketCorrections?: Record<string, { ticketFilho?: string; ticketPai?: string }>;
+  ignoreDeviceProblems?: boolean;
 }): {
   validRows: ImportacaoRow[];
   inconsistencies: InconsistenciaRow[];
   summary: ProcessingSummary;
+  deviceIgnored: string[];
 } {
   const originalsMap = buildOriginalMap(input.ticketsOriginais);
   const testMapping = buildTestMapping(input.deParaTeste);
@@ -129,6 +137,7 @@ export function processReexecucoes(input: {
   const formatMapping = buildFormatMapping(input.deParaFormato);
   const validRows: ImportacaoRow[] = [];
   const inconsistencies: InconsistenciaRow[] = [];
+  const deviceIgnored: string[] = [];
   const summary: ProcessingSummary = {
     totalLinhasLidasReexecucao: input.ticketsReexecucao.length,
     totalLinhasVaziasIgnoradas: 0,
@@ -298,14 +307,35 @@ export function processReexecucoes(input: {
       summary.totalSegmentoVazio += 1;
     }
 
-    const valorBaseTipoTeste =
-      normalizeText(original.sistemaOperacional) || normalizeText(original.formaExecucao) || "App";
-    const valorBaseTipoTesteKey = createComparableKey(valorBaseTipoTeste);
-    const formatoMapeado =
-      formatMapping.get(valorBaseTipoTesteKey) ??
-      (valorBaseTipoTesteKey === "mobilebrowser" ? { valorNormalizado: "App" } : undefined);
+    const sistemaOperacional = normalizeText(original.sistemaOperacional);
+    const formaExecucao = normalizeText(original.formaExecucao);
+    const findFormat = (value: string) => {
+      const key = createComparableKey(value);
+      return formatMapping.get(key) ?? (key === "mobilebrowser" ? { valorNormalizado: "App" } : undefined);
+    };
+    const valorBaseTipoTeste = sistemaOperacional || formaExecucao || "App";
+    let formatoMapeado = findFormat(valorBaseTipoTeste);
+    const deviceProblem = (!sistemaOperacional && !formaExecucao) || !formatoMapeado;
+    const ignoreDevice = Boolean(input.ignoreDeviceProblems) && deviceProblem;
+    const parentConfirmed = ignoreDevice && citesParent(correctedTicket, ticketPai);
 
-    if (!formatoMapeado) {
+    if (ignoreDevice && parentConfirmed) {
+      formatoMapeado = (formaExecucao && findFormat(formaExecucao)) || { valorNormalizado: "App" };
+    } else if (ignoreDevice) {
+      formatoMapeado = undefined;
+      rowIssues.push(
+        createIssue(
+          rowKey,
+          ticketFilho,
+          ticketPai,
+          "Ticket Pai",
+          ticketPai,
+          "Dispositivo ausente ou inválido e o número do ticket pai não aparece no título nem na descrição do filho.",
+          "Conferir se o ticket pai informado é o correto.",
+          "critico",
+        ),
+      );
+    } else if (!formatoMapeado) {
       rowIssues.push(
         createIssue(
           rowKey,
@@ -314,7 +344,7 @@ export function processReexecucoes(input: {
           "Formato",
           valorBaseTipoTeste,
           "Formato de execução não possui mapeamento na aba De-para Formato.",
-          "Adicionar o formato recebido na tabela De-para Formato.",
+          "Adicionar o formato na tabela De-para Formato ou, se for erro de digitação, marcar a opção de ignorar o dispositivo.",
           "mapeamento",
         ),
       );
@@ -372,6 +402,8 @@ export function processReexecucoes(input: {
       return;
     }
 
+    if (parentConfirmed) deviceIgnored.push(ticketFilho);
+
     validRows.push({
       testId: "",
       chaveNativaMarca: `${authorizationServerId}-${segmentoExecutado}`,
@@ -391,5 +423,5 @@ export function processReexecucoes(input: {
   summary.totalValidos = validRows.length;
   summary.totalInconsistencias = inconsistencies.length;
 
-  return { validRows, inconsistencies, summary };
+  return { validRows, inconsistencies, summary, deviceIgnored };
 }

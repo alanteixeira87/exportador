@@ -1,0 +1,193 @@
+/* Tokens de design. Valores visuais ficam so aqui. */
+:root {
+  color-scheme: light;
+
+  /* ---------- Tipografia ---------- */
+  --fonte: 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --fonte-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --fs-2xs: 11px;  /* tags */
+  --fs-xs: 12px;   /* rótulos, eyebrow, cabeçalho de tabela, meta */
+  --fs-sm: 14px;   /* corpo de UI, botões, tabelas */
+  --fs-md: 16px;   /* inputs, rótulo de KPI, nome da marca */
+  --fs-lg: 18px;   /* título do header, ícones */
+  --fs-xl: 22px;   /* título de seção */
+  --fs-2xl: 28px;  /* números de resumo, KPI em texto */
+  --fs-3xl: 36px;  /* KPI, centro do donut */
+
+  /* ---------- Raios ---------- */
+  --raio-xs: 4px;
+  --raio-sm: 6px;
+  --raio-md: 10px;
+  --raio-lg: 14px;
+  --raio-xl: 18px;
+  --raio-pill: 999px;
+
+  /* ---------- Marca (fixa nos dois temas) ---------- */
+  --vinho-900: #4a0d17;
+  --vinho-800: #5a1220;
+  --vinho-700: #6e2230;
+  --vinho-600: #7d1d2d;
+  --vinho-acento: #e08a6a;
+
+  /* ---------- Papéis da marca (variam por tema) ---------- */
+  --marca: var(--vinho-800);            /* fundo de botão primário, aba ativa, passo atual */
+  --marca-hover: var(--vinho-700);
+  --marca-contraste: #ffffff;           /* texto sobre --marca */
+  --marca-texto: var(--vinho-600);      /* links, eyebrow, ícones de destaque */
+  --marca-fundo: #fbf6f7;               /* realce suave (dropzone ativa) */
+  --foco: var(--vinho-600);
+
+  --sidebar-fundo: var(--vinho-800);
+  --sidebar-borda: var(--vinho-900);
+  --sidebar-ativo: var(--vinho-700);
+  --sidebar-texto: #ffffff;
+
+  /* ---------- Superfícies e texto ---------- */
+  --fundo: #f5f4f6;
+  --superficie: #ffffff;
+  --superficie-2: #f7f6f8;
+  --superficie-hover: #fbfafb;
+  --superficie-zebra: #fcfbfc;
+  --superficie-hover-forte: #f6f2f4;
+  --borda: #ebe7ea;                     /* divisórias, contorno de card (decorativo) */
+  --borda-forte: #d9d4d8;               /* separadores mais marcados */
+  --borda-controle: #8f8890;            /* contorno de input/select — 3.4:1 (WCAG 1.4.11) */
+  --texto: #1e1b1d;                     /* 15.6:1 */
+  --texto-2: #57525a;                   /* 7.6:1 */
+  --texto-3: #736d75;                   /* 5.0:1 — antes #8a848c (3.6:1, reprovava AA) */
+  --texto-inverso: #ffffff;
+
+  /* ---------- Status (validados para daltonismo) ---------- */
+  --sucesso: #2ba38a;            /* gráficos/barras */
+  --sucesso-texto: #17695a;
+  --sucesso-fundo: #e2f4ef;
+  --sucesso-borda: #bfe5da;
+  --falha: #b0242e;
+  --falha-texto: #8f1d25;
+  --falha-fundo: #fbe8e9;
+  --falha-borda: #f2c9cc;
+  --pendente: #d97e12;
+  --pendente-texto: #8f520a;
+  --pendente-fundo: #fcf0e0;
+  --pendente-borda: #f3d9b5;
+
+  /* ---------- Chips do cabeçalho ---------- */
+  --chip-verde-fundo: #e3f3ea;
+  --chip-verde: #1e7a4c;
+  --chip-azul-fundo: #e7edfb;
+  --chip-azul: #3557a6;
+
+  /* ---------- Elevação e sobreposições ---------- */
+  --sombra-card: 0 1px 2px rgba(30, 27, 29, 0.04);
+  --sombra-flutuante: 0 6px 20px rgba(0, 0, 0, 0.18);
+  --sombra-gaveta: 4px 0 24px rgba(0, 0, 0, 0.2);
+  --sobreposicao: rgba(0, 0, 0, 0.35);
+  --tooltip-fundo: #1e1b1d;
+  --tooltip-texto: #ffffff;
+
+  /* Seta do select (o traço muda por tema) */
+  --icone-seta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231e1b1d' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+  --icone-seta-inversa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+
+  /* ---------- Layout ---------- */
+  --sidebar-w: 232px;
+  --sidebar-w-recolhida: 72px;
+}
+
+/* ---------- Tema escuro ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --marca: var(--vinho-600);
+    --marca-hover: #92283a;
+    --marca-texto: #eba0ab;
+    --marca-fundo: #2a1a1e;
+    --foco: #eba0ab;
+    --sidebar-fundo: #3a0b14;
+    --sidebar-borda: #26060c;
+    --sidebar-ativo: var(--vinho-800);
+    --fundo: #141113;
+    --superficie: #1c181b;
+    --superficie-2: #262024;
+    --superficie-hover: #221d21;
+    --superficie-zebra: #201b1f;
+    --superficie-hover-forte: #2c2529;
+    --borda: #2e282c;
+    --borda-forte: #3d363b;
+    --borda-controle: #6e666c;
+    --texto: #f2eef1;
+    --texto-2: #c4bdc3;
+    --texto-3: #a39ba2;
+    --texto-inverso: #1e1b1d;
+    --sucesso: #34b89c;
+    --sucesso-texto: #7fd8c3;
+    --sucesso-fundo: #12302a;
+    --sucesso-borda: #1f4a40;
+    --falha: #e0525c;
+    --falha-texto: #f3a5ab;
+    --falha-fundo: #3a171b;
+    --falha-borda: #5a252b;
+    --pendente: #e8922a;
+    --pendente-texto: #f2bf7a;
+    --pendente-fundo: #36260f;
+    --pendente-borda: #553c18;
+    --chip-verde-fundo: #143222;
+    --chip-verde: #86d9ab;
+    --chip-azul-fundo: #1b2544;
+    --chip-azul: #a9bdf2;
+    --sombra-card: none;
+    --sombra-flutuante: 0 6px 20px rgba(0, 0, 0, 0.5);
+    --sombra-gaveta: 4px 0 24px rgba(0, 0, 0, 0.5);
+    --sobreposicao: rgba(0, 0, 0, 0.6);
+    --tooltip-fundo: #f2eef1;
+    --tooltip-texto: #1e1b1d;
+    --icone-seta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23f2eef1' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --marca: var(--vinho-600);
+  --marca-hover: #92283a;
+  --marca-texto: #eba0ab;
+  --marca-fundo: #2a1a1e;
+  --foco: #eba0ab;
+  --sidebar-fundo: #3a0b14;
+  --sidebar-borda: #26060c;
+  --sidebar-ativo: var(--vinho-800);
+  --fundo: #141113;
+  --superficie: #1c181b;
+  --superficie-2: #262024;
+  --superficie-hover: #221d21;
+  --superficie-zebra: #201b1f;
+  --superficie-hover-forte: #2c2529;
+  --borda: #2e282c;
+  --borda-forte: #3d363b;
+  --borda-controle: #6e666c;
+  --texto: #f2eef1;
+  --texto-2: #c4bdc3;
+  --texto-3: #a39ba2;
+  --texto-inverso: #1e1b1d;
+  --sucesso: #34b89c;
+  --sucesso-texto: #7fd8c3;
+  --sucesso-fundo: #12302a;
+  --sucesso-borda: #1f4a40;
+  --falha: #e0525c;
+  --falha-texto: #f3a5ab;
+  --falha-fundo: #3a171b;
+  --falha-borda: #5a252b;
+  --pendente: #e8922a;
+  --pendente-texto: #f2bf7a;
+  --pendente-fundo: #36260f;
+  --pendente-borda: #553c18;
+  --chip-verde-fundo: #143222;
+  --chip-verde: #86d9ab;
+  --chip-azul-fundo: #1b2544;
+  --chip-azul: #a9bdf2;
+  --sombra-card: none;
+  --sombra-flutuante: 0 6px 20px rgba(0, 0, 0, 0.5);
+  --sombra-gaveta: 4px 0 24px rgba(0, 0, 0, 0.5);
+  --sobreposicao: rgba(0, 0, 0, 0.6);
+  --tooltip-fundo: #f2eef1;
+  --tooltip-texto: #1e1b1d;
+  --icone-seta: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23f2eef1' stroke-width='2' fill='none'/%3E%3C/svg%3E");
+}

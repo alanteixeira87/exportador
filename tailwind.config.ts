@@ -4,9 +4,15 @@ export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
-      boxShadow: {
-        card: "0 10px 30px rgba(15, 23, 42, 0.08)",
+      colors: {
+        marca: "var(--marca)",
+        fundo: "var(--fundo)",
+        superficie: "var(--superficie)",
+        borda: "var(--borda)",
+        texto: { DEFAULT: "var(--texto)", 2: "var(--texto-2)", 3: "var(--texto-3)" },
       },
+      fontFamily: { sans: ["var(--fonte)"], mono: ["var(--fonte-mono)"] },
+      boxShadow: { card: "var(--sombra-card)" },
     },
   },
   plugins: [],
